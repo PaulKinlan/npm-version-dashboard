@@ -41,7 +41,7 @@ const outputPath = args[2];
 const repoRoot = args[3] ?? new URL("../", import.meta.url).pathname;
 
 if (!dashboardPath || !outputPath) {
-  console.error("Usage: node scripts/generate-d1-seed.mjs <deno-dashboard.json> [deno-healthz.json|-] <output.sql> [repoRoot]");
+  console.error("Usage: node scripts/generate-d1-seed.mjs <dashboard.json> [healthz.json|-] <output.sql> [repoRoot]");
   process.exit(1);
 }
 

@@ -13,5 +13,5 @@
     "types": ["./worker-configuration.d.ts", "@cloudflare/vitest-pool-workers"]
   },
   "include": ["src/**/*.ts", "test/**/*.ts", "worker-configuration.d.ts"],
-  "exclude": ["deno/**", "server.ts", "scripts/**"]
+  "exclude": ["scripts/**", "node_modules"]
 }
