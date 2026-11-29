@@ -4,12 +4,25 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "types": "wrangler types",
+    "typecheck": "tsc --noEmit",
     "collect": "node scripts/collect.mjs",
     "build": "node scripts/build.mjs",
-    "test": "node --test test/*.test.mjs",
-    "check": "npm test && npm run build && git diff --check"
+    "test": "vitest run && node --test test/*.test.mjs",
+    "test:workers": "vitest run",
+    "test:legacy": "node --test test/*.test.mjs",
+    "check": "npm run typecheck && npm test && npm run build && git diff --check"
   },
   "engines": {
     "node": ">=22"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.8.47",
+    "@types/node": "^24.0.9",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4",
+    "wrangler": "^4.23.0"
   }
 }

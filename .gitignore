@@ -1,4 +1,7 @@
 node_modules/
 .pi-subagents/
+.wrangler/
+.dev.vars
+.dev.vars.*
 *.sqlite3*
 .DS_Store

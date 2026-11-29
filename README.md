@@ -1,13 +1,14 @@
 # npm Version Dashboard
 
-A Deno Deploy dashboard that tracks npm downloads **by package version**. It exists because package-total
+A Cloudflare Workers + D1 dashboard that tracks npm downloads **by package version**. It exists because package-total
 trend tools do not show how downloads move between releases.
 
 The dashboard is seeded with [`modern-web-guidance`](https://www.npmjs.com/package/modern-web-guidance).
 
 ## How collection works
 
-A top-level `Deno.cron()` runs every day at **04:17 UTC**. For each tracked package it fetches:
+A Cloudflare Cron Trigger (`17 4 * * *`) runs every day at **04:17 UTC** via the Worker's `scheduled` handler. For each
+tracked package it fetches:
 
 - `api.npmjs.org/versions/{package}/last-week` — rolling seven-day counts by version;
 - `api.npmjs.org/downloads/point/last-week/{package}` — exact inclusive window and package total;
@@ -20,9 +21,10 @@ total, and exact window alignment across sources. It records `healthy`, `delayed
 silently accepting inconsistent data. One package failure is retained without dropping successful package
 results.
 
-Snapshots are keyed by npm's reported window end date, so a retry is idempotent. Version maps are split into
-bounded Deno KV chunks, checksummed, then made visible by an immutable manifest. A distributed KV lock
-prevents overlapping cron/manual runs.
+Snapshots are stored in Cloudflare **D1** (`migrations/0001_initial.sql`), keyed by `(package_name, window_end)`, so
+retries are idempotent. Version counts are stored in `snapshot_versions` with a SHA-256 checksum on the immutable
+`snapshots` manifest, enabling direct time-series queries across packages, versions, and dates. An atomic D1 lock in
+`service_state` with a 20-minute TTL prevents overlapping cron/manual runs.
 
 On first collection, exact daily package totals are backfilled from the package's publication date in bounded
 365-day range requests. npm-wide daily totals are backfilled to 2015-01-10 and retained as a global
@@ -48,48 +50,50 @@ observations.
 
 ## Run locally
 
-Requires Deno 2.8+.
+Requires Node.js 22+.
 
 ```sh
-deno task collect
-deno task dev
+npm install
+npx wrangler d1 migrations apply npm-version-dashboard-db --local
+npm run dev
 ```
-
-Open `http://localhost:8000/`.
 
 Checks:
 
 ```sh
-deno fmt --check
-deno lint
-deno task check
+npm run types
+npm run typecheck
 npm test
+npx wrangler deploy --dry-run
 ```
 
-The dependency-free Node scripts and JSON snapshot remain as a static/prototype compatibility path; Deno
-Deploy uses `server.ts`, Deno KV, and `Deno.cron()`.
+## Deploy on Cloudflare Workers
 
-## Deploy on Deno Deploy
+1. Apply D1 schema migrations remotely:
+   ```sh
+   npx wrangler d1 migrations apply npm-version-dashboard-db --remote
+   ```
+2. Deploy the Worker and static assets (`docs/`):
+   ```sh
+   npm run deploy
+   ```
+3. Optionally set `ADMIN_TOKEN` as a Worker secret to enable authenticated manual collection:
+   ```sh
+   npx wrangler secret put ADMIN_TOKEN
+   ```
+   Then trigger a collection:
+   ```sh
+   curl -X POST \
+     -H "Authorization: Bearer $ADMIN_TOKEN" \
+     https://YOUR_WORKER_URL/api/admin/collect
+   ```
 
-1. Create a Deno Deploy app from this GitHub repository.
-2. Use `server.ts` as the production entrypoint.
-3. Attach a Deno KV database/timeline if the project setup does not provision one automatically.
-4. Deploy. Deno discovers the top-level daily cron registration.
-5. Optionally set `ADMIN_TOKEN` as an encrypted environment variable. This enables an authenticated manual
-   collection:
-
-```sh
-curl -X POST \
-  -H "Authorization: Bearer $ADMIN_TOKEN" \
-  https://YOUR_APP/api/admin/collect
-```
-
-Without `ADMIN_TOKEN`, the manual endpoint returns 404. The cron does not need a secret.
+Without `ADMIN_TOKEN`, the manual endpoint returns 404. The cron trigger does not need a secret.
 
 Health and data endpoints:
 
-- `GET /healthz`
-- `GET /api/dashboard` — version snapshots, exact daily package history, and npm-wide baseline
+- `GET /healthz` and `GET /health`
+- `GET /api/dashboard` and `GET /data/dashboard.json` — version snapshots, exact daily package history, and npm-wide baseline
 
 ## Add packages
 
@@ -113,8 +117,7 @@ Edit [`config/packages.json`](config/packages.json):
 }
 ```
 
-Scoped names are encoded as a single URL segment when querying npm. A future authenticated UI can add per-user
-package-follow records without duplicating package observations.
+Scoped names are encoded as a single URL segment when querying npm.
 
 ## Dashboard accessibility
 
@@ -124,11 +127,11 @@ horizontal overflow for wide tables/charts.
 
 ## Security
 
-- static responses use a restrictive Content Security Policy and browser security headers;
-- the manual collection endpoint is absent unless `ADMIN_TOKEN` is configured;
-- package names originate from trusted config/KV records and are encoded before upstream requests;
+- static responses use a restrictive Content Security Policy and browser security headers (`docs/_headers` and Worker responses);
+- the manual collection endpoint is absent unless `ADMIN_TOKEN` is configured, and uses constant-time SHA-256 + `crypto.subtle.timingSafeEqual` verification;
+- package names originate from trusted config/D1 records and are encoded before upstream requests;
 - there is no anonymous mutation endpoint;
-- collection has timeout, bounded retries, a lock, immutable manifests, checksums, and per-package failure
+- collection has timeout, bounded retries, an atomic D1 lock, immutable manifests, checksums, and per-package failure
   isolation.
 
 ## License
