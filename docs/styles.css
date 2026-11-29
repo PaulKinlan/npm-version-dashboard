@@ -1,10 +1,19 @@
 @layer reset, base, components;
 
 @layer reset {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     box-sizing: border-box;
   }
-  body, h1, h2, h3, p, figure, dl, dd {
+  body,
+  h1,
+  h2,
+  h3,
+  p,
+  figure,
+  dl,
+  dd {
     margin: 0;
   }
 }
@@ -81,7 +90,9 @@
     translate: 0;
   }
 
-  .site-header, main, footer {
+  .site-header,
+  main,
+  footer {
     inline-size: min(100% - 2rem, 78rem);
     margin-inline: auto;
   }
@@ -110,7 +121,8 @@
     font-size: clamp(1.05rem, 2vw, 1.35rem);
   }
 
-  .source-link, .button-link {
+  .source-link,
+  .button-link {
     display: inline-flex;
     min-block-size: 2.75rem;
     align-items: center;
@@ -244,7 +256,8 @@
     gap: 1rem;
     margin-block-end: 1.5rem;
   }
-  .panel-heading p, .caveats {
+  .panel-heading p,
+  .caveats {
     color: var(--muted);
   }
   .date-chip {
@@ -305,12 +318,14 @@
     border-collapse: collapse;
     font-variant-numeric: tabular-nums;
   }
-  th, td {
+  th,
+  td {
     padding: 0.8rem;
     border-block-end: 1px solid var(--line);
     text-align: start;
   }
-  th:not(:first-child), td:not(:first-child) {
+  th:not(:first-child),
+  td:not(:first-child) {
     text-align: end;
   }
   th {

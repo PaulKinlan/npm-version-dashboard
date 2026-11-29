@@ -1,7 +1,8 @@
 import { copyFile, mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-export const ROOT = new URL("../", import.meta.url).pathname;
+export const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 export function encodePackageName(name) {
   return encodeURIComponent(name);
@@ -90,7 +91,8 @@ export async function loadSnapshots(root = ROOT) {
 
 export function buildDashboard(packages, snapshots) {
   const series = new Map(packages.map((item) => [item.name, { ...item, snapshots: [] }]));
-  for (const snapshot of snapshots.sort((a, b) => a.collectedAt.localeCompare(b.collectedAt))) {
+  const ordered = [...snapshots].sort((a, b) => a.collectedAt.localeCompare(b.collectedAt));
+  for (const snapshot of ordered) {
     for (const item of snapshot.packages ?? []) {
       const target = series.get(item.name);
       if (!target) continue;
@@ -108,7 +110,7 @@ export function buildDashboard(packages, snapshots) {
   }
   return {
     schemaVersion: 1,
-    generatedAt: snapshots.at(-1)?.collectedAt ?? null,
+    generatedAt: ordered.at(-1)?.collectedAt ?? null,
     caveats: [
       "npm exposes per-version downloads only for a rolling last-week window; history begins with this collector.",
       "Weekly snapshots can be affected by npm reporting lag and should not be interpreted as exact calendar weeks.",
