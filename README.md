@@ -115,7 +115,7 @@ as required by npm's API.
 
 ## Local Development, Testing, and Deployment
 
-Requires Node.js 22+.
+Requires Node.js 22.19+ (22.x), 24.x, or 26+.
 
 ```sh
 npm install

@@ -2,11 +2,10 @@ import {
   createExecutionContext,
   createScheduledController,
   env,
-  fetchMock,
   SELF,
   waitOnExecutionContext,
 } from "cloudflare:test";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker, { SECURITY_HEADERS, verifyBearerToken } from "../src/index.ts";
 import {
   ensurePackages,
@@ -19,14 +18,26 @@ import {
 } from "../src/store.ts";
 
 describe("Worker HTTP routes & scheduled handler", () => {
+  const responses = new Map<string, Response>();
+
   beforeEach(() => {
-    fetchMock.activate();
-    fetchMock.disableNetConnect();
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = input instanceof Request ? input.url : String(input);
+      const response = responses.get(url);
+      if (!response) throw new Error(`Unexpected fetch: ${url}`);
+      responses.delete(url);
+      return response;
+    });
   });
 
   afterEach(() => {
-    fetchMock.deactivate();
+    vi.unstubAllGlobals();
+    responses.clear();
   });
+
+  function reply(url: string, status: number, body: unknown) {
+    responses.set(url, Response.json(body, { status }));
+  }
 
   async function seedSampleData() {
     await ensurePackages(env.DB, [
@@ -178,48 +189,46 @@ describe("Worker HTTP routes & scheduled handler", () => {
       lastModified: null,
       updatedAt: "2026-11-29T00:00:00Z",
     });
-    const api = fetchMock.get("https://api.npmjs.org");
-    api.intercept({ path: "/downloads/range/last-week" }).reply(200, {
+    reply("https://api.npmjs.org/downloads/range/last-week", 200, {
       start: "2026-11-21",
       end: "2026-11-27",
       downloads: [{ day: "2026-11-27", downloads: 40_000_000_000 }],
     });
-    api.intercept({ path: "/downloads/point/last-day" }).reply(200, {
+    reply("https://api.npmjs.org/downloads/point/last-day", 200, {
       start: "2026-11-27",
       end: "2026-11-27",
       downloads: 40_000_000_000,
     });
-    api.intercept({ path: "/downloads/point/last-week/modern-web-guidance" }).reply(200, {
+    reply("https://api.npmjs.org/downloads/point/last-week/modern-web-guidance", 200, {
       package: "modern-web-guidance",
       start: "2026-11-21",
       end: "2026-11-27",
       downloads: 300,
     });
-    api.intercept({ path: "/downloads/point/last-day/modern-web-guidance" }).reply(200, {
+    reply("https://api.npmjs.org/downloads/point/last-day/modern-web-guidance", 200, {
       package: "modern-web-guidance",
       start: "2026-11-27",
       end: "2026-11-27",
       downloads: 50,
     });
-    api.intercept({ path: "/downloads/range/last-week/modern-web-guidance" }).reply(200, {
+    reply("https://api.npmjs.org/downloads/range/last-week/modern-web-guidance", 200, {
       package: "modern-web-guidance",
       start: "2026-11-21",
       end: "2026-11-27",
       downloads: [{ day: "2026-11-27", downloads: 300 }],
     });
-    api.intercept({ path: "/downloads/range/2026-11-27:2026-11-27/modern-web-guidance" }).reply(200, {
+    reply("https://api.npmjs.org/downloads/range/2026-11-27:2026-11-27/modern-web-guidance", 200, {
       package: "modern-web-guidance",
       start: "2026-11-27",
       end: "2026-11-27",
       downloads: [{ day: "2026-11-27", downloads: 50 }],
     });
-    api.intercept({ path: "/versions/modern-web-guidance/last-week" }).reply(200, {
+    reply("https://api.npmjs.org/versions/modern-web-guidance/last-week", 200, {
       package: "modern-web-guidance",
       downloads: { "1.0.2": 300 },
     });
-    const registry = fetchMock.get("https://registry.npmjs.org");
-    registry.intercept({ path: "/modern-web-guidance/latest" }).reply(200, { version: "1.0.2" });
-    registry.intercept({ path: "/modern-web-guidance" }).reply(200, {
+    reply("https://registry.npmjs.org/modern-web-guidance/latest", 200, { version: "1.0.2" });
+    reply("https://registry.npmjs.org/modern-web-guidance", 200, {
       time: { created: "2026-11-27T00:00:00Z", "1.0.2": "2026-11-23T14:59:04.621Z" },
     });
 
@@ -256,49 +265,47 @@ describe("Worker HTTP routes & scheduled handler", () => {
       updatedAt: "2026-11-29T00:00:00Z",
     });
 
-    const api = fetchMock.get("https://api.npmjs.org");
-    api.intercept({ path: "/downloads/range/last-week" }).reply(200, {
+    reply("https://api.npmjs.org/downloads/range/last-week", 200, {
       start: "2026-11-21",
       end: "2026-11-27",
       downloads: [{ day: "2026-11-27", downloads: 40_000_000_000 }],
     });
-    api.intercept({ path: "/downloads/point/last-day" }).reply(200, {
+    reply("https://api.npmjs.org/downloads/point/last-day", 200, {
       start: "2026-11-27",
       end: "2026-11-27",
       downloads: 40_000_000_000,
     });
-    api.intercept({ path: "/downloads/point/last-week/modern-web-guidance" }).reply(200, {
+    reply("https://api.npmjs.org/downloads/point/last-week/modern-web-guidance", 200, {
       package: "modern-web-guidance",
       start: "2026-11-21",
       end: "2026-11-27",
       downloads: 200,
     });
-    api.intercept({ path: "/downloads/point/last-day/modern-web-guidance" }).reply(200, {
+    reply("https://api.npmjs.org/downloads/point/last-day/modern-web-guidance", 200, {
       package: "modern-web-guidance",
       start: "2026-11-27",
       end: "2026-11-27",
       downloads: 40,
     });
-    api.intercept({ path: "/downloads/range/last-week/modern-web-guidance" }).reply(200, {
+    reply("https://api.npmjs.org/downloads/range/last-week/modern-web-guidance", 200, {
       package: "modern-web-guidance",
       start: "2026-11-21",
       end: "2026-11-27",
       downloads: [{ day: "2026-11-27", downloads: 200 }],
     });
-    api.intercept({ path: "/downloads/range/2026-11-27:2026-11-27/modern-web-guidance" }).reply(200, {
+    reply("https://api.npmjs.org/downloads/range/2026-11-27:2026-11-27/modern-web-guidance", 200, {
       package: "modern-web-guidance",
       start: "2026-11-27",
       end: "2026-11-27",
       downloads: [{ day: "2026-11-27", downloads: 40 }],
     });
-    api.intercept({ path: "/versions/modern-web-guidance/last-week" }).reply(200, {
+    reply("https://api.npmjs.org/versions/modern-web-guidance/last-week", 200, {
       package: "modern-web-guidance",
       downloads: { "1.0.2": 200 },
     });
 
-    const registry = fetchMock.get("https://registry.npmjs.org");
-    registry.intercept({ path: "/modern-web-guidance/latest" }).reply(200, { version: "1.0.2" });
-    registry.intercept({ path: "/modern-web-guidance" }).reply(200, {
+    reply("https://registry.npmjs.org/modern-web-guidance/latest", 200, { version: "1.0.2" });
+    reply("https://registry.npmjs.org/modern-web-guidance", 200, {
       time: { created: "2026-11-27T00:00:00Z", "1.0.2": "2026-11-23T14:59:04.621Z" },
     });
 
@@ -323,20 +330,19 @@ describe("Worker HTTP routes & scheduled handler", () => {
       updatedAt: "2026-11-29T00:00:00Z",
     });
 
-    const api = fetchMock.get("https://api.npmjs.org");
-    api.intercept({ path: "/downloads/range/last-week" }).reply(200, {
+    reply("https://api.npmjs.org/downloads/range/last-week", 200, {
       start: "2026-11-21",
       end: "2026-11-27",
       downloads: [{ day: "2026-11-27", downloads: 100 }],
     });
-    api.intercept({ path: "/downloads/point/last-day" }).reply(200, {
+    reply("https://api.npmjs.org/downloads/point/last-day", 200, {
       start: "2026-11-27",
       end: "2026-11-27",
       downloads: 100,
     });
-    api.intercept({ path: "/downloads/point/last-week/modern-web-guidance" }).reply(404, { error: "not found" });
-    api.intercept({ path: "/downloads/point/last-day/modern-web-guidance" }).reply(404, { error: "not found" });
-    api.intercept({ path: "/downloads/range/last-week/modern-web-guidance" }).reply(404, { error: "not found" });
+    reply("https://api.npmjs.org/downloads/point/last-week/modern-web-guidance", 404, { error: "not found" });
+    reply("https://api.npmjs.org/downloads/point/last-day/modern-web-guidance", 404, { error: "not found" });
+    reply("https://api.npmjs.org/downloads/range/last-week/modern-web-guidance", 404, { error: "not found" });
 
     const controller = createScheduledController({ cron: "17 4 * * *" });
     const ctx = createExecutionContext();
