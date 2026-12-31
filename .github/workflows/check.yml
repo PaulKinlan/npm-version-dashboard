@@ -17,7 +17,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - run: node --test test/lockfile.test.mjs
       - run: npm ci
+      - run: npm audit --audit-level=critical
+      - run: npm run types:check
       - run: npm run typecheck
       - run: npm test
-      - run: npx wrangler deploy --dry-run
+      - run: ./node_modules/.bin/wrangler deploy --dry-run

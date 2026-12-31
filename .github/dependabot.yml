@@ -10,6 +10,7 @@ updates:
         patterns:
           - "*"
       security-updates:
+        update-types: ["minor", "patch"]
         applies-to: security-updates
         patterns:
           - "*"
